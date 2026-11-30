@@ -1,4 +1,6 @@
 balena-etcher
+blueferry-backend
+blueferry-gtk
 brave-bin
 dropbox
 minecraft-launcher

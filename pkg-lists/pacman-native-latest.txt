@@ -1,1 +1,1 @@
-pacman-native-2026-11-17.txt
+pacman-native-2026-11-30.txt

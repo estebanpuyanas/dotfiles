@@ -178,6 +178,7 @@ rsync
 rtkit
 ruff
 s-nail
+satty
 scrot
 sg3_utils
 slurp
