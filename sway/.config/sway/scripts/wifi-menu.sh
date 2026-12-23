@@ -89,13 +89,12 @@ toggle() {
     unlock_session
 }
 
-# show_menu INPUT [WOFI_ARG...]; the choice ends up in REPLY. wofi runs in the
+# show_menu [WOFI_ARG...], entries on stdin; the choice ends up in REPLY. wofi runs in the
 # background so that a signal from a second click is handled at once.
 show_menu() {
-    local input=$1 fd
-    shift
+    local fd
     REPLY=""
-    exec {fd}< <(exec wofi "${WOFI_OPTS[@]}" "$@" <<<"$input")
+    exec {fd}< <(exec wofi "${WOFI_OPTS[@]}" "$@")
     window=$!
     IFS= read -r -u "$fd" REPLY
     wait "$window"
@@ -199,7 +198,7 @@ label() {
 # The password ends up in REPLY.
 ask_password() {
     claim || return
-    show_menu "" --password --height 90 --prompt "Password for $1"
+    show_menu --password --height 90 --prompt "Password for $1" </dev/null
 }
 
 # activate UUID [PASSWORD]; nmcli's output ends up in $result.
@@ -314,7 +313,7 @@ while true; do
     fi
     entries+=("$GEAR  Other networks (nmtui)")
 
-    show_menu "$(printf '%s\n' "${entries[@]}")" --height 420 --prompt "$prompt"
+    show_menu --height 420 --prompt "$prompt" < <(printf '%s\n' "${entries[@]}")
     chosen=$REPLY
 
     case $chosen in
