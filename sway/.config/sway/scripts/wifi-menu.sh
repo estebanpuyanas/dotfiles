@@ -34,33 +34,38 @@ trap 'exit 1' HUP INT TERM
 # gives it up while it only connects, so a click then opens the menu as usual.
 SESSION=${XDG_RUNTIME_DIR:-/tmp}/wifi-menu.pid
 
+exec {lock}>"$SESSION.lock"
+
 lock_session() {
-    exec {lock}>"$SESSION.lock"
     flock "$lock"
 }
 
 unlock_session() {
-    exec {lock}>&-
+    flock -u "$lock"
 }
 
-# Tell the run that owns the session to close. Fails if there is none.
+# PID of another run that owns the session, in $other. Fails if there is none.
 # Call with the session locked.
-close_other() {
-    local other="" cmdline=""
+find_other() {
+    local cmdline=""
+    other=""
     [ -r "$SESSION" ] && read -r other <"$SESSION"
     [ -n "$other" ] && [ "$other" != $$ ] || return 1
     # A leftover PID may belong to an unrelated process by now.
     cmdline=$(tr '\0' ' ' 2>/dev/null <"/proc/$other/cmdline")
-    [[ $cmdline == *wifi-menu.sh* ]] || return 1
-    rm -f "$SESSION"
-    kill "$other" 2>/dev/null
+    [[ $cmdline == *wifi-menu.sh* ]]
 }
 
+# Take the session, unless another run owns it.
 claim() {
+    local status=1
     lock_session
-    close_other
-    echo $$ >"$SESSION"
+    if ! find_other; then
+        echo $$ >"$SESSION"
+        status=0
+    fi
     unlock_session
+    return "$status"
 }
 
 release() {
@@ -74,8 +79,10 @@ release() {
 # A second click: close what is open and stop here.
 toggle() {
     lock_session
-    if close_other; then
-        unlock_session # the EXIT trap takes the lock again
+    if find_other; then
+        rm -f "$SESSION"
+        kill "$other" 2>/dev/null
+        unlock_session
         exit 0
     fi
     echo $$ >"$SESSION"
@@ -191,7 +198,7 @@ label() {
 
 # The password ends up in REPLY.
 ask_password() {
-    claim
+    claim || return
     show_menu "" --password --height 90 --prompt "Password for $1"
 }
 
@@ -217,8 +224,8 @@ connect_saved() {
         return
     fi
     # Ask only if the stored password is missing or rejected.
-    if [[ $result == *"Secrets were required"* && ${sec[$ssid]} != *802.1X* ]]; then
-        ask_password "$ssid"
+    if [[ $result == *"Secrets were required"* && ${sec[$ssid]} != *802.1X* ]] &&
+        ask_password "$ssid"; then
         password=$REPLY
         [ -z "$password" ] && return
         release
@@ -244,7 +251,7 @@ connect_new() {
     esac
 
     if [ "$key_mgmt" = wpa-psk ] || [ "$key_mgmt" = sae ]; then
-        ask_password "$ssid"
+        ask_password "$ssid" || return
         password=$REPLY
         [ -z "$password" ] && return
     fi
