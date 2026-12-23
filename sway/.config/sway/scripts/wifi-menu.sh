@@ -123,8 +123,10 @@ ask_password() {
 # The password goes through a pipe, never onto a command line.
 activate() {
     if [ $# -gt 1 ]; then
+        local pw=${2//\\/\\\\}
+        pw=${pw// /\\ }
         result=$(nmcli --wait 45 connection up uuid "$1" \
-            passwd-file <(printf '802-11-wireless-security.psk:%s\n' "$2") 2>&1)
+            passwd-file <(printf '802-11-wireless-security.psk:%s\n' "$pw") 2>&1)
     else
         result=$(nmcli --wait 45 connection up uuid "$1" 2>&1)
     fi
