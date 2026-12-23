@@ -8,7 +8,7 @@ Everything here is tuned for my own workflows. If you borrow anything, read thro
 
 - `zsh/` - `.zshrc` and `.zprofile` with paths, aliases, and prompt settings.
 - `nvim/` - Neovim 0.12 config with telescope, treesitter, fugitive, and whatever LSP I need for what I'm currently working on.
-- `sway/` - Sway window manager config and helper scripts (clamshell, power menu, power profiles, ppd status). Inspired from the [EndeavourOS i3WM config](https://github.com/endeavouros-team/endeavouros-i3wm-setup).
+- `sway/` - Sway window manager config and helper scripts (clamshell, power menu, power profiles, ppd status, Wi-Fi menu). Inspired from the [EndeavourOS i3WM config](https://github.com/endeavouros-team/endeavouros-i3wm-setup).
 - `waybar/` - Waybar config and stylesheet.
 - `ghostty-config` - Ghostty terminal config, symlinked to `~/.config/ghostty/config`
 - `vscode/` - VSCode `settings.json` and `keybindings.json`; mirrors my Neovim config as much as possible.
