@@ -57,7 +57,7 @@
         "format-wifi": " {essid}",
         "format-ethernet": " {ipaddr}",
         "format-disconnected": " No Network",
-        "on-click": "nm-connection-editor",
+        "on-click": "~/.config/sway/scripts/wifi-menu.sh",
         "tooltip-format": "{ifname}: {ipaddr}\n{signaldBm}dBm"
     },
     "bluetooth": {

@@ -76,7 +76,7 @@ bindsym $mod+Return exec ghostty
 bindsym $mod+w exec firefox
 bindsym $mod+n exec thunar
 bindsym $mod+p exec keepassxc
-bindsym $mod+d exec wofi --show drun
+bindsym $mod+space exec wofi --show drun
 bindsym $mod+o exec okular
 bindsym $mod+m exec blueferry-gtk
 bindsym --locked Ctrl+Alt+F1 seat - switch_vt 1
@@ -128,7 +128,7 @@ bindsym $mod+s layout stacking
 bindsym $mod+g layout tabbed
 bindsym $mod+e layout toggle split
 bindsym $mod+Shift+space floating toggle
-bindsym $mod+space focus mode_toggle
+bindsym $mod+d focus mode_toggle
 bindsym $mod+a focus parent
 
 # =====================
