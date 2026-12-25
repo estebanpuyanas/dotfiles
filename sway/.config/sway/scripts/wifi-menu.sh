@@ -20,10 +20,12 @@ WOFI_OPTS=(--dmenu --location top_right --xoffset -400 --width 380
 # UUID of a profile created by this run that has not connected yet. It is
 # removed on any exit, so a failed attempt never leaves a broken profile.
 pending=""
-# PID of the wofi or nmtui window this run has open.
+# PID of the wofi or nmtui window this run has open, and the signal closing it.
+# wofi can deadlock on SIGTERM while starting up, so it gets SIGKILL.
 window=""
+window_signal=TERM
 cleanup() {
-    [ -n "$window" ] && kill "$window" 2>/dev/null
+    [ -n "$window" ] && kill -s "$window_signal" "$window" 2>/dev/null
     release
     [ -n "$pending" ] && nmcli connection delete uuid "$pending" >/dev/null 2>&1
 }
@@ -95,7 +97,7 @@ show_menu() {
     local fd
     REPLY=""
     exec {fd}< <(exec wofi "${WOFI_OPTS[@]}" "$@")
-    window=$!
+    window=$! window_signal=KILL
     IFS= read -r -u "$fd" REPLY
     wait "$window"
     window=""
@@ -108,7 +110,7 @@ notify() {
 
 open_nmtui() {
     setsid ghostty -e nmtui >/dev/null 2>&1 &
-    window=$!
+    window=$! window_signal=TERM
     wait "$window"
     window=""
 }
