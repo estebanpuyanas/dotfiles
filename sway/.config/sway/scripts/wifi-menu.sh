@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Wi-Fi menu (nmcli + wofi), opened from the waybar network module.
 # One list: the connected network, then saved networks in range, then the rest.
+# Running it again while the menu (or its nmtui window) is open closes it.
 
 # Parse nmcli's messages in English without mangling non-ASCII SSIDs.
 [ -n "${LC_ALL:-}" ] && export LANG="$LC_ALL" && unset LC_ALL
@@ -19,18 +20,99 @@ WOFI_OPTS=(--dmenu --location top_right --xoffset -400 --width 380
 # UUID of a profile created by this run that has not connected yet. It is
 # removed on any exit, so a failed attempt never leaves a broken profile.
 pending=""
+# PID of the wofi or nmtui window this run has open, and the signal closing it.
+# wofi can deadlock on SIGTERM while starting up, so it gets SIGKILL.
+window=""
+window_signal=TERM
 cleanup() {
+    [ -n "$window" ] && kill -s "$window_signal" "$window" 2>/dev/null
+    release
     [ -n "$pending" ] && nmcli connection delete uuid "$pending" >/dev/null 2>&1
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+
+# $SESSION holds the PID of the run that has, or is loading, a window. A run
+# gives it up while it only connects, so a click then opens the menu as usual.
+SESSION=${XDG_RUNTIME_DIR:-/tmp}/wifi-menu.pid
+
+exec {lock}>"$SESSION.lock"
+
+lock_session() {
+    flock "$lock"
+}
+
+unlock_session() {
+    flock -u "$lock"
+}
+
+# PID of another run that owns the session, in $other. Fails if there is none.
+# Call with the session locked.
+find_other() {
+    local cmdline=""
+    other=""
+    [ -r "$SESSION" ] && read -r other <"$SESSION"
+    [ -n "$other" ] && [ "$other" != $$ ] || return 1
+    # A leftover PID may belong to an unrelated process by now.
+    cmdline=$(tr '\0' ' ' 2>/dev/null <"/proc/$other/cmdline")
+    [[ $cmdline == *wifi-menu.sh* ]]
+}
+
+# Take the session, unless another run owns it.
+claim() {
+    local status=1
+    lock_session
+    if ! find_other; then
+        echo $$ >"$SESSION"
+        status=0
+    fi
+    unlock_session
+    return "$status"
+}
+
+release() {
+    local owner=""
+    lock_session
+    [ -r "$SESSION" ] && read -r owner <"$SESSION"
+    [ "$owner" = $$ ] && rm -f "$SESSION"
+    unlock_session
+}
+
+# A second click: close what is open and stop here.
+toggle() {
+    lock_session
+    if find_other; then
+        rm -f "$SESSION"
+        kill "$other" 2>/dev/null
+        unlock_session
+        exit 0
+    fi
+    echo $$ >"$SESSION"
+    unlock_session
+}
+
+# show_menu [WOFI_ARG...], entries on stdin; the choice ends up in REPLY. wofi runs in the
+# background so that a signal from a second click is handled at once.
+show_menu() {
+    local fd
+    REPLY=""
+    exec {fd}< <(exec wofi "${WOFI_OPTS[@]}" "$@")
+    window=$! window_signal=KILL
+    IFS= read -r -u "$fd" REPLY
+    wait "$window"
+    window=""
+    exec {fd}<&-
+}
 
 notify() {
     notify-send -i network-wireless "Wi-Fi" "$1" 2>/dev/null || true
 }
 
 open_nmtui() {
-    setsid -f ghostty -e nmtui >/dev/null 2>&1
+    setsid ghostty -e nmtui >/dev/null 2>&1 &
+    window=$! window_signal=TERM
+    wait "$window"
+    window=""
 }
 
 # Undo the backslash escaping of `nmcli -t` output; result in REPLY.
@@ -115,8 +197,10 @@ label() {
     REPLY="$mark$ssid  $bars$suffix"
 }
 
+# The password ends up in REPLY.
 ask_password() {
-    wofi "${WOFI_OPTS[@]}" --password --height 90 --prompt "Password for $1" </dev/null
+    claim || return
+    show_menu --password --height 90 --prompt "Password for $1" </dev/null
 }
 
 # activate UUID [PASSWORD]; nmcli's output ends up in $result.
@@ -134,15 +218,18 @@ activate() {
 
 connect_saved() {
     local ssid=$1 uuid=${saved[$1]} password
+    release
     notify "Connecting to $ssid…"
     if activate "$uuid"; then
         notify "Connected to $ssid"
         return
     fi
     # Ask only if the stored password is missing or rejected.
-    if [[ $result == *"Secrets were required"* && ${sec[$ssid]} != *802.1X* ]]; then
-        password=$(ask_password "$ssid")
+    if [[ $result == *"Secrets were required"* && ${sec[$ssid]} != *802.1X* ]] &&
+        ask_password "$ssid"; then
+        password=$REPLY
         [ -z "$password" ] && return
+        release
         if activate "$uuid" "$password"; then
             notify "Connected to $ssid"
             return
@@ -165,9 +252,11 @@ connect_new() {
     esac
 
     if [ "$key_mgmt" = wpa-psk ] || [ "$key_mgmt" = sae ]; then
-        password=$(ask_password "$ssid")
+        ask_password "$ssid" || return
+        password=$REPLY
         [ -z "$password" ] && return
     fi
+    release
 
     local -a settings=(type wifi con-name "$ssid" ssid "$ssid")
     [ -n "$key_mgmt" ] && settings+=(wifi-sec.key-mgmt "$key_mgmt")
@@ -192,6 +281,8 @@ declare -A saved sig sec
 declare -a order
 active=""
 scan=auto
+
+toggle
 
 while true; do
     declare -A target=()
@@ -224,8 +315,8 @@ while true; do
     fi
     entries+=("$GEAR  Other networks (nmtui)")
 
-    chosen=$(printf '%s\n' "${entries[@]}" |
-        wofi "${WOFI_OPTS[@]}" --height 420 --prompt "$prompt") || exit 0
+    show_menu --height 420 --prompt "$prompt" < <(printf '%s\n' "${entries[@]}")
+    chosen=$REPLY
 
     case $chosen in
         "") exit 0 ;;
